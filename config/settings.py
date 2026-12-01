@@ -185,6 +185,7 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 7  # one week
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"  # styled page instead of Django's built-in one
 SECURE_REFERRER_POLICY = "same-origin"
 
 if not DEBUG and not TESTING:
@@ -200,3 +201,11 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "WARNING"},
 }
+if TESTING:
+    # The tests make hundreds of deliberately refused requests (403, 404, 405, 500).
+    # Their request warnings and tracebacks would bury the real test result, so
+    # they are silenced while `manage.py test` runs; normal runs log as usual.
+    LOGGING["loggers"] = {
+        name: {"handlers": ["console"], "level": "CRITICAL", "propagate": False}
+        for name in ("django.request", "django.security.csrf", "core.views")
+    }

@@ -12,8 +12,11 @@ The budget and expense tracker (SDD F-03): the budget_categories and expenses ta
 Money is always NUMERIC(12,2) (DecimalField), never a float.
 """
 import datetime
+from decimal import Decimal
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower, Now
 from django.utils import timezone
@@ -23,6 +26,8 @@ from core.fields import TimestampField
 from weddings.models import Wedding
 
 MONEY = {"max_digits": 12, "decimal_places": 2}
+MAX_MONEY = Decimal("9999999999.99")
+MAX_MONEY_MESSAGE = "Enter an amount up to 9,999,999,999.99."
 
 
 class BudgetCategory(models.Model):
@@ -30,7 +35,13 @@ class BudgetCategory(models.Model):
     # BR-07 / RESTRICT: a wedding with budget categories can't be deleted.
     wedding = models.ForeignKey(Wedding, on_delete=models.RESTRICT, related_name="budget_categories")
     name = models.CharField(max_length=100)
-    allocated_amount = models.DecimalField(**MONEY)
+    allocated_amount = models.DecimalField(
+        **MONEY,
+        validators=[
+            MinValueValidator(Decimal("0"), "The allocated amount can't be negative. Use 0 or more."),  # BR-05
+            MaxValueValidator(MAX_MONEY, MAX_MONEY_MESSAGE),
+        ],
+    )
     is_active = models.BooleanField(default=True, db_default=True)
     created_at = TimestampField(default=timezone.now, db_default=Now(), editable=False)
 
@@ -61,7 +72,13 @@ class Expense(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.RESTRICT, db_column="recorded_by", related_name="recorded_expenses"
     )
     description = models.CharField(max_length=255)
-    amount = models.DecimalField(**MONEY)
+    amount = models.DecimalField(
+        **MONEY,
+        validators=[
+            MinValueValidator(Decimal("0.01"), "Enter an amount greater than 0."),  # BR-06
+            MaxValueValidator(MAX_MONEY, MAX_MONEY_MESSAGE),
+        ],
+    )
     expense_date = models.DateField(default=datetime.date.today, db_default=CurrentDate())
     created_at = TimestampField(default=timezone.now, db_default=Now(), editable=False)
 
@@ -75,3 +92,11 @@ class Expense(models.Model):
 
     def __str__(self):
         return f"{self.description} ({self.amount})"
+
+    def clean(self):
+        """Model-level checks, so every save path (not only the form) applies the same rules."""
+        super().clean()
+        if self.expense_date and self.expense_date > datetime.date.today():
+            raise ValidationError({"expense_date": "The date can't be in the future. Record expenses once they're paid or committed."})
+        if self.category_id and self._state.adding and not self.category.is_active:
+            raise ValidationError({"category": "This category is inactive. Reactivate it or choose another one."})

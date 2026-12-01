@@ -30,7 +30,7 @@ CSIT327-G1 · Information Management 2 · Dira, Luther Derrick E.
 The `users` table matches the SDD data dictionary (section 4.4) column for column:
 `user_id`, `email` (UNIQUE), `password_hash`, `full_name`, `phone` (NULL), `role` (CHECK), `is_active` (DEFAULT TRUE), `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP).
 
-One addition to the SDD: the `role` CHECK also allows `'ADMIN'`, for the user-management panel the project requires.
+The `role` CHECK also allows `'ADMIN'`, for the user-management panel the project requires (in the SDD since version 1.5).
 Django's own framework tables (sessions, content types, auth permissions) sit alongside it.
 
 ## Phase 2 — Wedding Workspace and Budget & Expense Tracker
@@ -90,9 +90,9 @@ The four new tables follow the SDD data dictionary (section 4.4). CHECK and UNIQ
 
 Django's `on_delete` only runs in Python, so a migration in each app (`0002_…_on_delete_rules`) sets every foreign key's ON DELETE rule in PostgreSQL too. A delete run outside the app (psql, the Supabase dashboard) is refused or cascaded exactly as the app would.
 
-Additions to SDD 4.4, made on purpose:
+Database details beyond the original SDD 4.4, all included in [SDD version 1.5](docs/Dira-LutherDerrick-SDD-v1.5.pdf):
 
-- **`weddings.event_code`** is a new column. It is how a partner or coordinator joins a wedding; the SDD will be updated to include it.
+- **`weddings.event_code`** is a new column. It is how a partner or coordinator joins a wedding (SDD 4.4 and BR-19).
 - `weddings_event_code_check` keeps codes to the 8-character format.
 - A partial unique index (`wedding_members_one_couple_wedding`) enforces "a couple account belongs to one wedding" in the database.
 - A unique index on (`wedding_id`, `LOWER(name)`) makes "Catering" and "catering" the same category at the database level.
@@ -121,16 +121,42 @@ python manage.py runserver
 
 Open http://127.0.0.1:8000. Register as a couple, coordinator or vendor, or log in as the administrator.
 
-### Tests
+### Running the tests
+
+The tests run against PostgreSQL, like the app. Django creates a separate `test_<database name>` database, runs every test in a transaction and drops it at the end, so your real data is never touched.
+
+1. Make sure PostgreSQL is running and `.env` has a working `DATABASE_URL` (the user in it must be allowed to create databases).
+2. Activate the virtual environment: `source .venv/bin/activate` (Windows: `.venv\Scripts\activate`).
+3. Run the whole suite from the project folder:
 
 ```bash
 python manage.py test
 ```
 
-The suite runs against PostgreSQL and covers the schema, registration validation, login and logout, role-based access for every role, the profile pages and the admin panel.
-Phase 2 adds tests for the wedding and budget tables (CHECK, UNIQUE and ON DELETE rules checked in the database), every validation rule, every view as a logged-out visitor, non-member, couple, coordinator, vendor and administrator, and a full create → read → update → delete flow.
+A passing run ends with `Ran <number> tests in <time>` followed by `OK`. The tests make many deliberately refused requests (403, 404, 405, 500); their log lines are silenced during `manage.py test` so only the result is shown.
 
-Tests use a separate `test_<database name>` database that Django creates and drops; the real data is never touched. With Supabase's Session pooler, `core/test_runner.py` drops that test database with `DROP DATABASE … WITH (FORCE)`, because the pooler keeps a connection to it open. Run one test command at a time: two runs at once share the same test database.
+Run part of the suite:
+
+```bash
+python manage.py test budget                    # the core feature (Budget & Expense Tracker)
+python manage.py test budget.test_hardening     # Project Development 3 hardening tests only
+python manage.py test weddings accounts core    # wedding workspace, accounts, error pages
+python manage.py test -v 2                      # list every test by name
+```
+
+What is covered:
+
+| App | File | Covers |
+|---|---|---|
+| `accounts` | `accounts/tests.py` | Registration validation, login/logout, profile, password change, the `users` table |
+| `dashboards` | `dashboards/tests.py` | Each role reaches only its own dashboard |
+| `adminpanel` | `adminpanel/tests.py` | User management for administrators only |
+| `weddings` | `weddings/tests.py` | Wedding tables and constraints, event codes, joining, members, wedding date rules |
+| `budget` | `budget/tests.py` | Budget tables (CHECK, UNIQUE, ON DELETE in the database), every validation rule, every view for every role, a full create → read → update → delete flow |
+| `budget` | `budget/test_hardening.py` | PD3: valid and invalid input, login required, another couple's records blocked by ID, role checks, POST-only changes with confirmation, redirect after POST, CSRF tokens, escaped user input |
+| `core` | `core/tests.py` | Custom 404, 500 and CSRF pages with `DEBUG` off; huge or non-numeric IDs return 404 |
+
+With Supabase's Session pooler, `core/test_runner.py` drops the test database with `DROP DATABASE … WITH (FORCE)`, because the pooler keeps a connection to it open. Run one test command at a time: two runs at once share the same test database.
 
 ## Deploy to Render
 
@@ -158,10 +184,15 @@ static/       design system CSS, logo, scripts
 
 ## Git workflow
 
-- `main` holds stable releases only; nothing is committed to it directly.
+- `main` holds stable releases only. It is a protected branch: changes reach it only through a pull request, and force-pushes and deletion are blocked, for administrators too.
 - `develop` is the integration branch, created from `main`.
-- Each feature gets its own `feature/<name>` branch from an up-to-date `develop` (Phase 2: `feature/wedding-workspace`, then `feature/budget-tracker`; documentation in `docs/phase2-readme`).
-- A finished branch is merged into `develop` through a pull request. At the end of a phase, a pull request merges `develop` into `main`.
+- Work happens on short-lived branches created from an up-to-date `develop`:
+  - `feature/<name>` for new features (Phase 2: `feature/wedding-workspace`, `feature/budget-tracker`)
+  - `fix/<issue>` for bug fixes and reported issues (e.g. `fix/iss-02-sdd-event-code`)
+  - `hardening/<area>` for reliability and security work (e.g. `hardening/validation-rules`)
+  - `test/<area>` for automated tests (e.g. `test/core-feature-tests`)
+  - `docs/<name>` for documentation and reports
+- A finished branch is merged into `develop` through a pull request. At the end of an increment, a pull request merges `develop` into `main`.
 - Merged branches are kept, and `.env` is never committed.
 
-Phase 1 was merged into `main` directly through feature pull requests, before `develop` existed.
+Phase 1 (PRs #1 and #2) and two early Phase 2 branches (PRs #3 and #4) were merged into `main` directly, before this workflow was in place. Pull requests can't be unmerged, so those stay in the history; since PR #5 every change has gone through `develop`, and branch protection on `main` stops it from happening again.
