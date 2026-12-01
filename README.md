@@ -30,7 +30,7 @@ CSIT327-G1 · Information Management 2 · Dira, Luther Derrick E.
 The `users` table matches the SDD data dictionary (section 4.4) column for column:
 `user_id`, `email` (UNIQUE), `password_hash`, `full_name`, `phone` (NULL), `role` (CHECK), `is_active` (DEFAULT TRUE), `created_at` (TIMESTAMP, DEFAULT CURRENT_TIMESTAMP).
 
-One addition to the SDD: the `role` CHECK also allows `'ADMIN'`, for the user-management panel the project requires.
+The `role` CHECK also allows `'ADMIN'`, for the user-management panel the project requires (in the SDD since version 1.5).
 Django's own framework tables (sessions, content types, auth permissions) sit alongside it.
 
 ## Phase 2 — Wedding Workspace and Budget & Expense Tracker
@@ -90,9 +90,9 @@ The four new tables follow the SDD data dictionary (section 4.4). CHECK and UNIQ
 
 Django's `on_delete` only runs in Python, so a migration in each app (`0002_…_on_delete_rules`) sets every foreign key's ON DELETE rule in PostgreSQL too. A delete run outside the app (psql, the Supabase dashboard) is refused or cascaded exactly as the app would.
 
-Additions to SDD 4.4, made on purpose:
+Database details beyond the original SDD 4.4, all included in [SDD version 1.5](docs/Dira-LutherDerrick-SDD-v1.5.pdf):
 
-- **`weddings.event_code`** is a new column. It is how a partner or coordinator joins a wedding; the SDD will be updated to include it.
+- **`weddings.event_code`** is a new column. It is how a partner or coordinator joins a wedding (SDD 4.4 and BR-19).
 - `weddings_event_code_check` keeps codes to the 8-character format.
 - A partial unique index (`wedding_members_one_couple_wedding`) enforces "a couple account belongs to one wedding" in the database.
 - A unique index on (`wedding_id`, `LOWER(name)`) makes "Catering" and "catering" the same category at the database level.
