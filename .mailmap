@@ -1,0 +1,5 @@
+# Maps commit identities to their real author for git log, git shortlog and git blame.
+# Phase 2 commits were made on a CIT-U lab computer (LAB13 WS18) whose git identity
+# was never changed; they are Luther Derrick Dira's work.
+Luther Derrick Dira <lutherderrick0613@gmail.com>
+Luther Derrick Dira <lutherderrick0613@gmail.com> LAB13_USER ON WS18 <L13X16W18@LabHCI.net>
