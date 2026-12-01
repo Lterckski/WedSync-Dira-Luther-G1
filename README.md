@@ -184,10 +184,15 @@ static/       design system CSS, logo, scripts
 
 ## Git workflow
 
-- `main` holds stable releases only; nothing is committed to it directly.
+- `main` holds stable releases only. It is a protected branch: changes reach it only through a pull request, and force-pushes and deletion are blocked, for administrators too.
 - `develop` is the integration branch, created from `main`.
-- Each feature gets its own `feature/<name>` branch from an up-to-date `develop` (Phase 2: `feature/wedding-workspace`, then `feature/budget-tracker`; documentation in `docs/phase2-readme`).
-- A finished branch is merged into `develop` through a pull request. At the end of a phase, a pull request merges `develop` into `main`.
+- Work happens on short-lived branches created from an up-to-date `develop`:
+  - `feature/<name>` for new features (Phase 2: `feature/wedding-workspace`, `feature/budget-tracker`)
+  - `fix/<issue>` for bug fixes and reported issues (e.g. `fix/iss-02-sdd-event-code`)
+  - `hardening/<area>` for reliability and security work (e.g. `hardening/validation-rules`)
+  - `test/<area>` for automated tests (e.g. `test/core-feature-tests`)
+  - `docs/<name>` for documentation and reports
+- A finished branch is merged into `develop` through a pull request. At the end of an increment, a pull request merges `develop` into `main`.
 - Merged branches are kept, and `.env` is never committed.
 
-Phase 1 was merged into `main` directly through feature pull requests, before `develop` existed.
+Phase 1 (PRs #1 and #2) and two early Phase 2 branches (PRs #3 and #4) were merged into `main` directly, before this workflow was in place. Pull requests can't be unmerged, so those stay in the history; since PR #5 every change has gone through `develop`, and branch protection on `main` stops it from happening again.
