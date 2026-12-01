@@ -121,16 +121,42 @@ python manage.py runserver
 
 Open http://127.0.0.1:8000. Register as a couple, coordinator or vendor, or log in as the administrator.
 
-### Tests
+### Running the tests
+
+The tests run against PostgreSQL, like the app. Django creates a separate `test_<database name>` database, runs every test in a transaction and drops it at the end, so your real data is never touched.
+
+1. Make sure PostgreSQL is running and `.env` has a working `DATABASE_URL` (the user in it must be allowed to create databases).
+2. Activate the virtual environment: `source .venv/bin/activate` (Windows: `.venv\Scripts\activate`).
+3. Run the whole suite from the project folder:
 
 ```bash
 python manage.py test
 ```
 
-The suite runs against PostgreSQL and covers the schema, registration validation, login and logout, role-based access for every role, the profile pages and the admin panel.
-Phase 2 adds tests for the wedding and budget tables (CHECK, UNIQUE and ON DELETE rules checked in the database), every validation rule, every view as a logged-out visitor, non-member, couple, coordinator, vendor and administrator, and a full create → read → update → delete flow.
+A passing run ends with `OK`, e.g. `Ran 164 tests in 20.1s` and `OK`. Lines such as `Forbidden (Permission denied)` or `Not Found` printed during the run are expected: they are the tests checking that blocked requests really are blocked.
 
-Tests use a separate `test_<database name>` database that Django creates and drops; the real data is never touched. With Supabase's Session pooler, `core/test_runner.py` drops that test database with `DROP DATABASE … WITH (FORCE)`, because the pooler keeps a connection to it open. Run one test command at a time: two runs at once share the same test database.
+Run part of the suite:
+
+```bash
+python manage.py test budget                    # the core feature (Budget & Expense Tracker)
+python manage.py test budget.test_hardening     # Project Development 3 hardening tests only
+python manage.py test weddings accounts core    # wedding workspace, accounts, error pages
+python manage.py test -v 2                      # list every test by name
+```
+
+What is covered:
+
+| App | File | Covers |
+|---|---|---|
+| `accounts` | `accounts/tests.py` | Registration validation, login/logout, profile, password change, the `users` table |
+| `dashboards` | `dashboards/tests.py` | Each role reaches only its own dashboard |
+| `adminpanel` | `adminpanel/tests.py` | User management for administrators only |
+| `weddings` | `weddings/tests.py` | Wedding tables and constraints, event codes, joining, members, wedding date rules |
+| `budget` | `budget/tests.py` | Budget tables (CHECK, UNIQUE, ON DELETE in the database), every validation rule, every view for every role, a full create → read → update → delete flow |
+| `budget` | `budget/test_hardening.py` | PD3: valid and invalid input, login required, another couple's records blocked by ID, role checks, POST-only changes with confirmation, redirect after POST, CSRF tokens, escaped user input |
+| `core` | `core/tests.py` | Custom 404, 500 and CSRF pages with `DEBUG` off; huge or non-numeric IDs return 404 |
+
+With Supabase's Session pooler, `core/test_runner.py` drops the test database with `DROP DATABASE … WITH (FORCE)`, because the pooler keeps a connection to it open. Run one test command at a time: two runs at once share the same test database.
 
 ## Deploy to Render
 
