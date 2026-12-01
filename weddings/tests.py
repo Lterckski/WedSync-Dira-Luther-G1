@@ -11,6 +11,10 @@ from accounts.models import Role, User
 from .models import EVENT_CODE_PATTERN, MemberRole, Wedding, WeddingMember, new_event_code
 
 PASSWORD = "Vows-and-Rings-2027"
+TODAY = datetime.date.today()
+# Form posts use dates relative to today, so the "no past wedding dates" rule never makes them stale.
+NEXT_YEAR = (TODAY + datetime.timedelta(days=365)).isoformat()
+LATER = TODAY + datetime.timedelta(days=400)
 
 
 def make_user(email, role=Role.COUPLE, full_name=None):
@@ -205,7 +209,7 @@ class WeddingCrudTests(TestCase):
     def test_full_crud_flow(self):
         # Create
         response = self.client.post(reverse("weddings:create"), {
-            "title": "  Ana   & Marco  ", "wedding_date": "2027-02-14", "venue": "  ", "base_currency": "USD",
+            "title": "  Ana   & Marco  ", "wedding_date": NEXT_YEAR, "venue": "  ", "base_currency": "USD",
         })
         wedding = Wedding.objects.get()
         self.assertRedirects(response, reverse("weddings:detail", args=[wedding.pk]))
@@ -225,14 +229,14 @@ class WeddingCrudTests(TestCase):
 
         # Update (base_currency is ignored even if posted)
         response = self.client.post(reverse("weddings:edit", args=[wedding.pk]), {
-            "title": "Ana & Marco's Wedding", "wedding_date": "2027-03-01", "venue": "Manila Cathedral",
+            "title": "Ana & Marco's Wedding", "wedding_date": LATER.isoformat(), "venue": "Manila Cathedral",
             "status": "COMPLETED", "base_currency": "EUR",
         })
         self.assertRedirects(response, reverse("weddings:detail", args=[wedding.pk]))
         wedding.refresh_from_db()
         self.assertEqual(
             (wedding.title, wedding.wedding_date, wedding.venue, wedding.status, wedding.base_currency),
-            ("Ana & Marco's Wedding", datetime.date(2027, 3, 1), "Manila Cathedral", "COMPLETED", "USD"),
+            ("Ana & Marco's Wedding", LATER, "Manila Cathedral", "COMPLETED", "USD"),
         )
 
         # Delete: GET only asks, POST deletes
@@ -258,21 +262,21 @@ class WeddingCrudTests(TestCase):
 
     def test_title_max_length(self):
         response = self.client.post(reverse("weddings:create"), {
-            "title": "x" * 151, "wedding_date": "2027-02-14", "base_currency": "PHP",
+            "title": "x" * 151, "wedding_date": NEXT_YEAR, "base_currency": "PHP",
         })
         self.assertEqual(response.context["form"].errors["title"], ["Use 150 characters or fewer."])
 
     def test_edit_rejects_an_unknown_status(self):
         wedding = make_wedding(self.couple)
         response = self.client.post(reverse("weddings:edit", args=[wedding.pk]), {
-            "title": "X", "wedding_date": "2027-02-14", "status": "POSTPONED",
+            "title": "X", "wedding_date": NEXT_YEAR, "status": "POSTPONED",
         })
         self.assertEqual(response.context["form"].errors["status"], ["Choose Planning, Completed or Cancelled."])
 
     def test_couple_cannot_create_a_second_wedding(self):
         wedding = make_wedding(self.couple)
         response = self.client.post(reverse("weddings:create"), {
-            "title": "Second", "wedding_date": "2027-02-14", "base_currency": "PHP",
+            "title": "Second", "wedding_date": NEXT_YEAR, "base_currency": "PHP",
         })
         self.assertRedirects(response, reverse("weddings:detail", args=[wedding.pk]))
         self.assertIn("A couple account can plan one wedding only", message_texts(response)[0])
@@ -416,7 +420,7 @@ class WeddingPermissionTests(TestCase):
             with self.subTest(role=user.role):
                 self.assertEqual(self.client.get(reverse("weddings:create")).status_code, 403)
                 response = self.client.post(reverse("weddings:create"), {
-                    "title": "X", "wedding_date": "2027-02-14", "base_currency": "PHP",
+                    "title": "X", "wedding_date": NEXT_YEAR, "base_currency": "PHP",
                 })
                 self.assertEqual(response.status_code, 403)
         self.assertEqual(Wedding.objects.count(), 1)
@@ -516,3 +520,69 @@ class WeddingDashboardTests(TestCase):
         response = self.client.get(reverse("dashboards:vendor"))
         self.assertNotContains(response, "Join a wedding")
         self.assertNotContains(response, reverse("weddings:join"))
+
+
+class WeddingDateRuleTests(TestCase):
+    """PD3 hardening: wedding dates must be realistic, on the server, not only in the date picker."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.couple = make_user("ana@example.com", full_name="Ana Dela Cruz")
+
+    def setUp(self):
+        self.client.force_login(self.couple)
+
+    def create(self, wedding_date):
+        return self.client.post(reverse("weddings:create"), {
+            "title": "Ana & Marco", "wedding_date": wedding_date.isoformat(), "base_currency": "PHP",
+        })
+
+    def test_new_wedding_cannot_be_in_the_past(self):
+        response = self.create(TODAY - datetime.timedelta(days=1))
+        self.assertEqual(response.status_code, 200)
+        self.assertFormError(
+            response.context["form"], "wedding_date", "The wedding date can't be in the past. Choose today or a later date."
+        )
+        self.assertFalse(Wedding.objects.exists())
+
+    def test_new_wedding_today_is_allowed(self):
+        wedding_count = Wedding.objects.count()
+        response = self.create(TODAY)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Wedding.objects.count(), wedding_count + 1)
+
+    def test_new_wedding_more_than_ten_years_ahead_is_rejected(self):
+        response = self.create(TODAY + datetime.timedelta(days=366 * 10 + 3))
+        self.assertFormError(response.context["form"], "wedding_date", "Choose a date within the next 10 years.")
+        self.assertFalse(Wedding.objects.exists())
+
+    def test_planning_wedding_cannot_be_moved_into_the_past(self):
+        wedding = make_wedding(self.couple, wedding_date=LATER)
+        response = self.client.post(reverse("weddings:edit", args=[wedding.pk]), {
+            "title": wedding.title, "wedding_date": (TODAY - datetime.timedelta(days=3)).isoformat(), "status": "PLANNING",
+        })
+        self.assertFormError(
+            response.context["form"], "wedding_date", "The wedding date can't be in the past. Choose today or a later date."
+        )
+        wedding.refresh_from_db()
+        self.assertEqual(wedding.wedding_date, LATER)
+
+    def test_completed_wedding_may_record_its_past_date(self):
+        wedding = make_wedding(self.couple, wedding_date=LATER)
+        past = TODAY - datetime.timedelta(days=3)
+        response = self.client.post(reverse("weddings:edit", args=[wedding.pk]), {
+            "title": wedding.title, "wedding_date": past.isoformat(), "status": "COMPLETED",
+        })
+        self.assertEqual(response.status_code, 302)
+        wedding.refresh_from_db()
+        self.assertEqual((wedding.wedding_date, wedding.status), (past, "COMPLETED"))
+
+    def test_a_date_that_passed_on_its_own_does_not_block_other_edits(self):
+        past = TODAY - datetime.timedelta(days=30)
+        wedding = make_wedding(self.couple, wedding_date=past)
+        response = self.client.post(reverse("weddings:edit", args=[wedding.pk]), {
+            "title": "New name", "wedding_date": past.isoformat(), "status": "PLANNING",
+        })
+        self.assertEqual(response.status_code, 302)
+        wedding.refresh_from_db()
+        self.assertEqual(wedding.title, "New name")

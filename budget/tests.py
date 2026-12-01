@@ -1,6 +1,7 @@
 import datetime
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.db import DataError, IntegrityError, connection, transaction
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
@@ -656,3 +657,40 @@ class BudgetDashboardAndNavigationTests(BudgetFixtureMixin, TestCase):
             with self.subTest(role=role):
                 self.assertNotContains(response, "/budget/")
                 self.assertNotContains(response, ">Budget</a>")
+
+
+class BudgetModelValidatorTests(BudgetFixtureMixin, TestCase):
+    """PD3 hardening: the models validate themselves, so any save path (not only the forms) applies BR-05/BR-06."""
+
+    def test_negative_allocation_fails_full_clean(self):
+        category = BudgetCategory(wedding=self.wedding, name="Flowers", allocated_amount=Decimal("-1.00"))
+        with self.assertRaises(ValidationError) as caught:
+            category.full_clean()
+        self.assertEqual(caught.exception.message_dict["allocated_amount"], ["The allocated amount can't be negative. Use 0 or more."])
+
+    def test_zero_expense_fails_full_clean(self):
+        expense = Expense(category=self.catering, recorded_by=self.couple, description="Nothing", amount=Decimal("0.00"))
+        with self.assertRaises(ValidationError) as caught:
+            expense.full_clean()
+        self.assertEqual(caught.exception.message_dict["amount"], ["Enter an amount greater than 0."])
+
+    def test_future_expense_date_fails_full_clean(self):
+        expense = Expense(
+            category=self.catering, recorded_by=self.couple, description="Deposit", amount=Decimal("10.00"),
+            expense_date=TODAY + datetime.timedelta(days=1),
+        )
+        with self.assertRaises(ValidationError) as caught:
+            expense.full_clean()
+        self.assertIn("expense_date", caught.exception.message_dict)
+
+    def test_new_expense_in_inactive_category_fails_full_clean(self):
+        self.catering.is_active = False
+        self.catering.save()
+        expense = Expense(category=self.catering, recorded_by=self.couple, description="Deposit", amount=Decimal("10.00"))
+        with self.assertRaises(ValidationError) as caught:
+            expense.full_clean()
+        self.assertIn("category", caught.exception.message_dict)
+
+    def test_valid_records_pass_full_clean(self):
+        BudgetCategory(wedding=self.wedding, name="Flowers", allocated_amount=Decimal("0.00")).full_clean()
+        Expense(category=self.catering, recorded_by=self.couple, description="Deposit", amount=Decimal("0.01")).full_clean()
