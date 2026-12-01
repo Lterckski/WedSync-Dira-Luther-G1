@@ -185,6 +185,7 @@ SESSION_EXPIRE_AT_BROWSER_CLOSE = False
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 7  # one week
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
+CSRF_FAILURE_VIEW = "core.views.csrf_failure"  # styled page instead of Django's built-in one
 SECURE_REFERRER_POLICY = "same-origin"
 
 if not DEBUG and not TESTING:
