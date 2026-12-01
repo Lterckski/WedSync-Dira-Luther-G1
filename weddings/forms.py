@@ -1,3 +1,4 @@
+import datetime
 import re
 
 from django import forms
@@ -12,6 +13,7 @@ from .models import (
     MemberRole,
     Wedding,
     WeddingMember,
+    WeddingStatus,
     normalize_event_code,
 )
 
@@ -31,7 +33,26 @@ class DateInput(forms.DateInput):
         super().__init__(attrs=attrs, format="%Y-%m-%d")
 
 
+MAX_YEARS_AHEAD = 10
+
+
+def latest_wedding_date(today):
+    """The furthest-out wedding date WedSync accepts: 10 years from today."""
+    try:
+        return today.replace(year=today.year + MAX_YEARS_AHEAD)
+    except ValueError:  # 29 February
+        return today.replace(year=today.year + MAX_YEARS_AHEAD, day=28)
+
+
 class WeddingFieldsMixin:
+    def check_wedding_date(self, wedding_date, *, allow_past):
+        today = datetime.date.today()
+        if wedding_date < today and not allow_past:
+            raise ValidationError("The wedding date can't be in the past. Choose today or a later date.")
+        if wedding_date > latest_wedding_date(today):
+            raise ValidationError(f"Choose a date within the next {MAX_YEARS_AHEAD} years.")
+        return wedding_date
+
     def clean_title(self):
         title = " ".join((self.cleaned_data.get("title") or "").split())
         if not title:
@@ -58,6 +79,12 @@ class WeddingCreateForm(StyledFormMixin, WeddingFieldsMixin, forms.ModelForm):
         }
         error_messages = WEDDING_ERRORS
 
+    def clean_wedding_date(self):
+        wedding_date = self.cleaned_data.get("wedding_date")
+        if wedding_date is None:
+            return wedding_date
+        return self.check_wedding_date(wedding_date, allow_past=False)
+
     def save_for(self, couple):
         """Create the wedding and make `couple` its first COUPLE member, together or not at all."""
         with transaction.atomic():
@@ -76,6 +103,21 @@ class WeddingUpdateForm(StyledFormMixin, WeddingFieldsMixin, forms.ModelForm):
         help_texts = {"status": "Cancelled weddings keep their budget history."}
         widgets = {"wedding_date": DateInput()}
         error_messages = WEDDING_ERRORS
+
+    def clean(self):
+        cleaned = super().clean()
+        wedding_date = cleaned.get("wedding_date")
+        if wedding_date is None or "wedding_date" not in self.changed_data:
+            # An unchanged date may have passed on its own; that's fine.
+            return cleaned
+        # Moving a wedding that is still being planned into the past makes no sense;
+        # completed or cancelled weddings may record their real (past) date.
+        allow_past = cleaned.get("status", self.instance.status) != WeddingStatus.PLANNING
+        try:
+            self.check_wedding_date(wedding_date, allow_past=allow_past)
+        except ValidationError as error:
+            self.add_error("wedding_date", error)
+        return cleaned
 
 
 class JoinWeddingForm(StyledFormMixin, forms.Form):
