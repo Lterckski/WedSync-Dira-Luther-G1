@@ -201,3 +201,11 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": "WARNING"},
 }
+if TESTING:
+    # The tests make hundreds of deliberately refused requests (403, 404, 405, 500).
+    # Their request warnings and tracebacks would bury the real test result, so
+    # they are silenced while `manage.py test` runs; normal runs log as usual.
+    LOGGING["loggers"] = {
+        name: {"handlers": ["console"], "level": "CRITICAL", "propagate": False}
+        for name in ("django.request", "django.security.csrf", "core.views")
+    }
