@@ -133,7 +133,7 @@ The tests run against PostgreSQL, like the app. Django creates a separate `test_
 python manage.py test
 ```
 
-A passing run ends with `Ran <number> tests in <time>` followed by `OK`. Lines such as `Forbidden (Permission denied)` or `Not Found` printed during the run are expected: they are the tests checking that blocked requests really are blocked.
+A passing run ends with `Ran <number> tests in <time>` followed by `OK`. The tests make many deliberately refused requests (403, 404, 405, 500); their log lines are silenced during `manage.py test` so only the result is shown.
 
 Run part of the suite:
 
