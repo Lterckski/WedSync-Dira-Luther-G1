@@ -134,6 +134,7 @@ pip install -r requirements.txt
 cp .env.example .env               # then fill in the values (see Environment variables below)
 python manage.py migrate
 python manage.py ensure_admin      # creates the first administrator (asks for email and password)
+python manage.py seed_demo         # optional: the four demo accounts and sample budget (needs DEMO_PASSWORD)
 python manage.py runserver
 ```
 
@@ -227,6 +228,7 @@ static/       design system CSS, logo, scripts
   - `fix/<issue>` for bug fixes and reported issues (e.g. `fix/iss-02-sdd-event-code`)
   - `hardening/<area>` for reliability and security work (e.g. `hardening/validation-rules`)
   - `test/<area>` for automated tests (e.g. `test/core-feature-tests`)
+  - `deploy/<name>` for deployment and configuration (e.g. `deploy/production-settings`)
   - `docs/<name>` for documentation and reports
 - A finished branch is merged into `develop` through a pull request. At the end of an increment, a pull request merges `develop` into `main`.
 - Merged branches are kept, and `.env` is never committed.
