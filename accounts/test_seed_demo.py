@@ -71,3 +71,11 @@ class SeedDemoTests(TestCase):
         with mock.patch.dict(os.environ, {"DEMO_PASSWORD": "123"}):
             with self.assertRaisesMessage(CommandError, "DEMO_PASSWORD rejected"):
                 call_command("seed_demo", stdout=StringIO())
+
+    def test_build_mode_skips_quietly_without_demo_password(self):
+        out = StringIO()
+        with mock.patch.dict(os.environ, {"DEMO_PASSWORD": ""}):
+            call_command("seed_demo", "--no-input", stdout=out)
+        self.assertIn("skipped", out.getvalue())
+        self.assertFalse(User.objects.exists())
+

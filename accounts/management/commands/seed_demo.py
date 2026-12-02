@@ -53,8 +53,17 @@ class Command(BaseCommand):
         "The demo password is read from the DEMO_PASSWORD environment variable."
     )
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--no-input", action="store_true",
+            help="For the deploy build: skip quietly instead of failing when DEMO_PASSWORD isn't set.",
+        )
+
     def handle(self, *args, **options):
         password = os.environ.get("DEMO_PASSWORD", "")
+        if not password and options["no_input"]:
+            self.stdout.write("seed_demo: DEMO_PASSWORD not set — skipped.")
+            return
         if not password:
             raise CommandError("Set the DEMO_PASSWORD environment variable to a test-only password, then run seed_demo again.")
         try:

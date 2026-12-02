@@ -39,4 +39,5 @@ class DeploymentConfigTests(SimpleTestCase):
         build = (BASE_DIR / "build.sh").read_text()
         self.assertIn("collectstatic --no-input", build)
         self.assertIn("migrate --no-input", build)
+        self.assertIn("seed_demo --no-input", build)  # free plan has no Shell, so the build seeds demo data
         self.assertNotIn("runserver", build)
