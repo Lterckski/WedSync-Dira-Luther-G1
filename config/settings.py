@@ -194,6 +194,13 @@ if not DEBUG and not TESTING:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(os.environ.get("SECURE_HSTS_SECONDS", "3600"))
+    # The site runs on a *.onrender.com subdomain that WedSync doesn't own, so HSTS
+    # must not claim every subdomain or ask to be preloaded into browsers.
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+    SECURE_HSTS_PRELOAD = False
+
+# Deliberate choices explained above; `manage.py check --deploy` would otherwise flag them.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 LOGGING = {
     "version": 1,
