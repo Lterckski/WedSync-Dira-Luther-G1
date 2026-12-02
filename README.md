@@ -113,13 +113,17 @@ Requirements: Python 3.12+ and PostgreSQL.
 python -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env               # then set SECRET_KEY and DATABASE_URL
+cp .env.example .env               # then fill in the values (see Environment variables below)
 python manage.py migrate
 python manage.py ensure_admin      # creates the first administrator (asks for email and password)
 python manage.py runserver
 ```
 
 Open http://127.0.0.1:8000. Register as a couple, coordinator or vendor, or log in as the administrator.
+
+### Environment variables
+
+Copy [`.env.example`](.env.example) to `.env` and fill in the values. The file lists every variable WedSync reads, grouped by purpose, with what each one does, whether it's required, its default and an example. For local development you only need `DATABASE_URL` (and `DEBUG=True`); production also needs `SECRET_KEY`, `DEBUG=False` and `DATABASE_SSL_REQUIRE=True` for Supabase. A test (`core/test_env_example.py`) fails if the code starts reading a variable the file doesn't list.
 
 ### Running the tests
 
