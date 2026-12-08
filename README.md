@@ -5,7 +5,7 @@
 CSIT327-G1 · Information Management 2 · Dira, Luther Derrick E.
 
 **Live site:** https://wedsync-cnbv.onrender.com
-· **Final SRS:** [docs/WedSync-Dira-Luther-G1-SRS.pdf](docs/WedSync-Dira-Luther-G1-SRS.pdf)
+· **Final SDD:** [docs/WedSync-Dira-Luther-G1-SDD.pdf](docs/WedSync-Dira-Luther-G1-SDD.pdf) (the same document is also kept as [docs/WedSync-Dira-Luther-G1-SRS.pdf](docs/WedSync-Dira-Luther-G1-SRS.pdf))
 
 > Hosted on Render's free plan: after a while without visits the site goes to sleep, so the first page can take about a minute to load.
 
